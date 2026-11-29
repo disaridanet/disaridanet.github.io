@@ -544,11 +544,22 @@ function inAreaP(p){
   return false;
 }
 
-/* ---------- vitrin: "Şehirde öne çıkanlar" (bilet koçanı kartlı şerit) ----------
-   Liste data/one_cikanlar.json'dan gelir (payload.featured); rozetler gerçek tarih/ücret verisinden üretilir.
-   Açılışta günde bir kez görünür; ✕ ile kapanınca araç satırında "Öne çıkanlar" düğmesine dönüşür, tekrar açılabilir. */
+/* ---------- vitrin: "Şehirde öne çıkanlar" (sekmeli Top 10: Tiyatro / Atölyeler) ----------
+   Liste API'deki payload.featured.tiyatro / featured.atolye'den gelir (dinamik Top 10).
+   Rozetler gerçek tarih/ücret verisinden üretilir. Açılışta günde bir kez görünür;
+   ✕ ile kapanınca araç satırında "Seçkiler" düğmesine dönüşür, tekrar açılabilir. */
 const VT_PAL = [['#b0502a','#7a2f14'],['#4f7f3a','#2a4a22'],['#c98a2e','#85501a'],['#7d5a8c','#43284f'],['#4f6f8f','#25384f']];   // site paleti: kiremit, yeşil, hardal, mor, mavi
+const VT_TABS = [{id:'tiyatro', label:'Tiyatro', sub:'seçme tiyatro'}, {id:'atolye', label:'Atölyeler', sub:'seçme atölye'}];
 const daysTo = (a, b) => Math.round((new Date(b+'T12:00:00') - new Date(a+'T12:00:00')) / 864e5);
+function featuredGroups(){
+  const f = (S.data && S.data.featured) || {};
+  if (Array.isArray(f)) return {tiyatro: f, atolye: []};   // eski tek liste biçimi
+  return {tiyatro: f.tiyatro || [], atolye: f.atolye || []};
+}
+function featuredItemList(){
+  const g = featuredGroups();
+  return [...g.tiyatro, ...g.atolye];
+}
 function vitrinBadge(e, over){
   if (over) return over;
   const t = S.data.today, last = e.end_date || e.start_date, multi = last !== e.start_date;
@@ -559,38 +570,97 @@ function vitrinBadge(e, over){
 }
 function vitrinItems(){
   const byId = new Map(S.events.map(e => [e.id, e])), out = [];
-  for (const it of (S.data.featured || [])) {
-    const e = (it.ids || []).map(i => byId.get(i)).find(Boolean);   // tarihi geçen kayıt düşer, aynı başlıklı sonraki devralır
+  const tab = S.vitrinTab === 'atolye' ? 'atolye' : 'tiyatro';
+  for (const it of (featuredGroups()[tab] || [])) {
+    // tarihi geçen veya bileti tükenen kayıt düşer, aynı başlıklı sonraki devralır
+    const e = (it.ids || []).map(i => byId.get(i)).find(x => x && x.sold_out !== 1);
     if (e && !out.some(o => o.e.id === e.id)) out.push({e, over: it.rozet, img: e.image || it.gorsel || null});
   }
-  return out.slice(0, 5);
+  return out.slice(0, 10);
 }
 function vitrinCard(e, i){   // i: sıra (0'dan); her numaraya farklı renk
   const [c1, c2] = VT_PAL[(i || 0) % VT_PAL.length];
   const loc = [e.district, e.venue].filter(Boolean)[0] || '';
   return `<span class="vt-card" style="background:linear-gradient(165deg,${c1},${c2})"><span class="vt-ic">${ico(CAT_ICON[e.cat_group]||'sparkles','#fff',120)}</span><span class="vt-k">${esc((e.cat_label||'').toLocaleUpperCase('tr'))}</span><span class="vt-t">${esc(nice(e.title))}</span><span class="vt-l">${esc(loc)}</span></span>`;
 }
-function renderVitrin(){
-  const el = $('#vitrin'), btn = $('#btn-vitrin'); if (!el || !btn) return;
-  const items = vitrinItems(), n = items.length;
-  S.vitrinN = n;
-  if (!n) { el.hidden = true; btn.hidden = true; document.body.classList.remove('vitrin-open'); return; }
-  el.innerHTML = `<div class="vt-head"><div class="vt-kick">DIŞARIDA · SEÇKİLER</div><h2 class="vt-title">Şehirde öne çıkanlar</h2><span class="vt-sub">${n} seçme etkinlik · kaydırın →</span>
-      <button type="button" class="vt-x" id="vt-x" aria-label="Vitrini kapat" title="Kapat">${ico('x','currentColor',16)}</button></div>
-    <div class="vt-wrap"><div class="vt-strip" id="vt-strip" role="list">${items.map((o, i) => {
-      const e = o.e, b = vitrinBadge(e, o.over), free = e.is_free === 1 && b !== 'Ücretsiz';
-      return `<button type="button" class="vt-item" role="listitem" data-id="${e.id}" aria-label="${i+1}. ${esc(nice(e.title))}${b ? ', ' + esc(b) : ''}">
+function vitrinStripHtml(items){
+  return items.map((o, i) => {
+    const e = o.e, b = vitrinBadge(e, o.over), free = e.is_free === 1 && b !== 'Ücretsiz';
+    return `<button type="button" class="vt-item" role="listitem" data-id="${e.id}" aria-label="${i+1}. ${esc(nice(e.title))}${b ? ', ' + esc(b) : ''}">
         <span class="vt-num" aria-hidden="true">${i+1}</span>
         <span class="vt-tk"><span class="vt-poster">${o.img ? `<img src="${esc(o.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-fb="${e.id}" data-i="${i}">` : vitrinCard(e, i)}<span class="vt-tags">${b ? `<span class="vt-badge">${esc(b)}</span>` : ''}${free ? '<span class="vt-free">Ücretsiz</span>' : ''}</span></span>
         <span class="vt-perf" aria-hidden="true"></span>
-        <span class="vt-cap"><b>${esc(nice(e.title))}</b><i class="vt-w">${esc(when(e))}</i><i class="vt-d">${esc(e.district || '')}</i></span></span></button>`; }).join('')}</div></div>`;
+        <span class="vt-cap"><b>${esc(nice(e.title))}</b><i class="vt-w">${esc(when(e))}</i><i class="vt-d">${esc(e.district || '')}</i></span></span></button>`;
+  }).join('');
+}
+function bindVitrinStrip(el){
+  if (!el) return;
   el.querySelectorAll('img[data-fb]').forEach(im => im.addEventListener('error', () => {   // afiş yüklenemezse başlık kartı
     const e = S.events.find(x => x.id === +im.dataset.fb); if (e) im.outerHTML = vitrinCard(e, +im.dataset.i); }, {once:true}));
   el.querySelectorAll('.vt-item').forEach(b => b.onclick = () => { setVitrin(false); openDetail(+b.dataset.id); });
+}
+function vitrinSubText(tab, n){
+  if (!n) return 'Bu listede şu an etkinlik yok';
+  return `${n} ${tab.sub} · kaydırın →`;
+}
+function renderVitrin(){
+  const el = $('#vitrin'), btn = $('#btn-vitrin'); if (!el || !btn) return;
+  const groups = featuredGroups();
+  const tabs = VT_TABS.filter(t => (groups[t.id] || []).length);
+  if (!tabs.length) { el.hidden = true; btn.hidden = true; document.body.classList.remove('vitrin-open'); S.vitrinN = 0; return; }
+  if (!tabs.some(t => t.id === S.vitrinTab)) S.vitrinTab = tabs[0].id;
+  const tab = VT_TABS.find(t => t.id === S.vitrinTab) || tabs[0];
+  const items = vitrinItems(), n = items.length;
+  S.vitrinN = tabs.reduce((s, t) => s + (groups[t.id] || []).length, 0) || n;
+  el.setAttribute('aria-label', 'Seçkiler: tiyatro ve atölyeler');
+  el.innerHTML = `<div class="vt-head"><div class="vt-kick">DIŞARIDA · SEÇKİLER</div><h2 class="vt-title">Şehirde öne çıkanlar</h2>
+      <button type="button" class="vt-x" id="vt-x" aria-label="Vitrini kapat" title="Kapat">${ico('x','currentColor',16)}</button></div>
+    <div class="vt-tabs" role="tablist" aria-label="Seçki türü">${VT_TABS.map(t => {
+      const on = t.id === tab.id, empty = !(groups[t.id] || []).length;
+      return `<button type="button" class="vt-tab" role="tab" id="vt-tab-${t.id}" data-tab="${t.id}" aria-selected="${on}" aria-controls="vt-strip" tabindex="${on ? 0 : -1}"${empty ? ' disabled' : ''}>${esc(t.label)}</button>`;
+    }).join('')}<span class="vt-sub" id="vt-sub">${esc(vitrinSubText(tab, n))}</span></div>
+    <div class="vt-wrap"><div class="vt-strip" id="vt-strip" role="tabpanel" aria-labelledby="vt-tab-${tab.id}">${vitrinStripHtml(items)}</div></div>`;
+  bindVitrinStrip($('#vt-strip'));
   $('#vt-x').onclick = () => setVitrin(false);
+  el.querySelectorAll('.vt-tab').forEach(b => {
+    b.onclick = () => setVitrinTab(b.dataset.tab);
+    b.onkeydown = ev => {
+      if (ev.key !== 'ArrowRight' && ev.key !== 'ArrowLeft' && ev.key !== 'Home' && ev.key !== 'End') return;
+      ev.preventDefault();
+      const ids = VT_TABS.map(t => t.id);
+      let i = ids.indexOf(S.vitrinTab);
+      if (ev.key === 'Home') i = 0;
+      else if (ev.key === 'End') i = ids.length - 1;
+      else i = ev.key === 'ArrowRight' ? (i + 1) % ids.length : (i - 1 + ids.length) % ids.length;
+      setVitrinTab(ids[i]);
+      const nb = $('#vt-tab-' + ids[i]); if (nb && !nb.disabled) nb.focus();
+    };
+  });
   btn.innerHTML = `${ico('trophy','currentColor',13)}<span class="lf">Öne çıkanlar</span><span class="ls">Seçkiler</span>`;
-  btn.title = 'Şehirde öne çıkan etkinlikleri aç';
+  btn.title = 'Tiyatro ve atölye seçkilerini aç';
   setVitrin(S.vitrinOpen, true);
+}
+function setVitrinTab(id){
+  if (id !== 'tiyatro' && id !== 'atolye') return;
+  const groups = featuredGroups();
+  if (!(groups[id] || []).length) return;
+  S.vitrinTab = id;
+  LS.set('vitrinTab', id);
+  const items = vitrinItems();
+  const tab = VT_TABS.find(t => t.id === id);
+  const sub = $('#vt-sub'); if (sub) sub.textContent = vitrinSubText(tab, items.length);
+  const strip = $('#vt-strip');
+  if (strip) {
+    strip.setAttribute('aria-labelledby', 'vt-tab-' + id);
+    strip.innerHTML = vitrinStripHtml(items);
+    bindVitrinStrip(strip);
+    strip.scrollTo({left: 0});
+  }
+  document.querySelectorAll('.vt-tab').forEach(b => {
+    const on = b.dataset.tab === id;
+    b.setAttribute('aria-selected', String(on));
+    b.tabIndex = on ? 0 : -1;
+  });
 }
 function setVitrin(open, quiet){
   const el = $('#vitrin'), btn = $('#btn-vitrin'); if (!el || !btn || !S.vitrinN) return;
@@ -603,6 +673,8 @@ function setVitrin(open, quiet){
 function initVitrin(){
   const v = LS.get('vitrin', null);
   S.vitrinOpen = !(v && v.d === S.data.today && v.kapali);   // günde bir kez açık başlar; kapatılırsa o gün küçük düğme olarak kalır
+  const t = LS.get('vitrinTab', 'tiyatro');
+  S.vitrinTab = (t === 'atolye' || t === 'tiyatro') ? t : 'tiyatro';
   renderVitrin();
 }
 $('#btn-vitrin').onclick = () => setVitrin(true);

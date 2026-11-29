@@ -88,7 +88,7 @@ function evBase(e, D){
   else if (a === null) { if (e.audience === 'aile') { sc += 1; notes.push('Yaş bilgisi yok'); } else { sc -= 4; notes.push('Yaş / hedef kitle bilgisi yok'); } }
   if (P.indoor && e.indoor_outdoor !== 'kapali') notes.push('Kapalı/açık mekan bilgisi yok');
   if (soldOutNote(e)) { sc -= 6; notes.push('Kaynakta “Biletler tükendi” ibaresi var'); }
-  if ((S().data.featured || []).some(f => (f.ids || []).includes(e.id))) sc += 3;
+  if (featuredItemList().some(f => (f.ids || []).includes(e.id))) sc += 3;
   if (e.is_free === 1) sc += .5;
   return {sc, notes};
 }
