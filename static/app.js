@@ -546,8 +546,9 @@ function inAreaP(p){
 
 /* ---------- vitrin: "Şehirde öne çıkanlar" (sekmeli Top 10: Tiyatro / Atölyeler) ----------
    Liste API'deki payload.featured.tiyatro / featured.atolye'den gelir (dinamik Top 10).
-   Rozetler gerçek tarih/ücret verisinden üretilir. Açılışta günde bir kez görünür;
-   ✕ ile kapanınca araç satırında "Seçkiler" düğmesine dönüşür, tekrar açılabilir. */
+   Rozetler gerçek tarih/ücret verisinden üretilir. Açılışta kapalıdır; yalnızca araç
+   satırındaki "Seçkiler" düğmesine basılınca açılır. İlk ziyarette düğme parlar;
+   bir kez açıldıktan sonra animasyon localStorage ile sönür. */
 const VT_PAL = [['#b0502a','#7a2f14'],['#4f7f3a','#2a4a22'],['#c98a2e','#85501a'],['#7d5a8c','#43284f'],['#4f6f8f','#25384f']];   // site paleti: kiremit, yeşil, hardal, mor, mavi
 const VT_TABS = [{id:'tiyatro', label:'Tiyatro', sub:'seçme tiyatro'}, {id:'atolye', label:'Atölyeler', sub:'seçme atölye'}];
 const daysTo = (a, b) => Math.round((new Date(b+'T12:00:00') - new Date(a+'T12:00:00')) / 864e5);
@@ -639,6 +640,7 @@ function renderVitrin(){
   btn.innerHTML = `${ico('trophy','currentColor',13)}<span class="lf">Öne çıkanlar</span><span class="ls">Seçkiler</span>`;
   btn.title = 'Tiyatro ve atölye seçkilerini aç';
   setVitrin(S.vitrinOpen, true);
+  applyVitrinHint();
 }
 function setVitrinTab(id){
   if (id !== 'tiyatro' && id !== 'atolye') return;
@@ -662,17 +664,24 @@ function setVitrinTab(id){
     b.tabIndex = on ? 0 : -1;
   });
 }
+function applyVitrinHint(){
+  const btn = $('#btn-vitrin');
+  if (!btn) return;
+  btn.classList.toggle('vt-hint', !LS.get('vitrinHintSeen', 0));
+}
 function setVitrin(open, quiet){
   const el = $('#vitrin'), btn = $('#btn-vitrin'); if (!el || !btn || !S.vitrinN) return;
   S.vitrinOpen = open;
   el.hidden = !open; btn.hidden = open; btn.setAttribute('aria-expanded', String(open));
   document.body.classList.toggle('vitrin-open', open);
-  if (!quiet) LS.set('vitrin', {d: S.data.today, kapali: !open});
-  if (open && !quiet) $('#vt-strip')?.scrollTo({left:0});
+  if (open) {
+    LS.set('vitrinHintSeen', 1);
+    btn.classList.remove('vt-hint');
+    if (!quiet) $('#vt-strip')?.scrollTo({left:0});
+  }
 }
 function initVitrin(){
-  const v = LS.get('vitrin', null);
-  S.vitrinOpen = !(v && v.d === S.data.today && v.kapali);   // günde bir kez açık başlar; kapatılırsa o gün küçük düğme olarak kalır
+  S.vitrinOpen = false;   // açılışta kapalı; yalnızca Seçkiler düğmesine basılınca açılır
   const t = LS.get('vitrinTab', 'tiyatro');
   S.vitrinTab = (t === 'atolye' || t === 'tiyatro') ? t : 'tiyatro';
   renderVitrin();

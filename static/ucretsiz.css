@@ -21,10 +21,9 @@
 @media (max-width:900px){
   /* yeni satır şeridi yukarı taşırıp Plan yap / kapat'ı aramanın altına itmesin */
   .vitrin:has(.vt-ucretsiz-row) .vt-kick{display:none}
-  .vitrin:has(.vt-ucretsiz-row){--ph:clamp(92px,13.5vh,118px)}
-  .vt-ucretsiz-row{margin-top:4px}
-  .vt-ucretsiz{margin:0;padding:6px 12px;min-height:34px;display:inline-flex;align-items:center;
-    font-size:13px;border:1px solid #c5d4bb;border-radius:999px;background:#fffdf6;
+  .vt-ucretsiz-row{margin-top:2px}
+  .vt-ucretsiz{margin:0;padding:4px 10px;min-height:28px;display:inline-flex;align-items:center;
+    font-size:12px;border:1px solid #c5d4bb;border-radius:999px;background:#fffdf6;
     box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   .vt-ucretsiz:hover,.vt-ucretsiz:focus-visible{text-decoration:none;border-color:var(--free);color:#2f5a22}
 }
