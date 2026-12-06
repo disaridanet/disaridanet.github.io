@@ -13,8 +13,10 @@ const PLACE = {
   acikhava:{label:'Açık Hava Etkinlikleri', short:'Açık hava', icon:'tent', color:'#d9822b', desc:'Festival, konser, şenlik, açık hava sahneleri'},
   doga:{label:'Hayvanlar ve Doğa', short:'Hayvan & doğa', icon:'paw-print', color:'#2f8a7e', desc:'Hayvanat bahçesi, çiftlik, akvaryum, botanik bahçesi, orman'},
   cocuk:{label:'Çocuk Eğlence ve Aktivite Merkezleri', short:'Çocuk eğlence', icon:'ferris-wheel', color:'#cf5679', desc:'Kapalı oyun alanı, trambolin, bilim merkezi, müze'},
-  gezi:{label:'Gezi ve Keşif Noktaları', short:'Gezi & keşif', icon:'compass', color:'#3f6c9a', desc:'Sahil, tarihi yerler, seyir noktası, mesire, köyler, rotalar'}};
-const PLACE_ORDER = ['avm','park','acikhava','doga','cocuk','gezi'];
+  gezi:{label:'Gezi ve Keşif Noktaları', short:'Gezi & keşif', icon:'compass', color:'#3f6c9a', desc:'Sahil, tarihi yerler, seyir noktası, mesire, köyler, rotalar'},
+  cami:{label:'Camiler', short:'Cami', icon:'moon-star', color:'#4b4e9e', desc:'İstanbul\'daki camiler ve mescitler (OpenStreetMap). Varsayılan kapalı; yakınlaştırdıkça görünür.'}};
+const PLACE_ORDER = ['avm','park','acikhava','doga','cocuk','gezi','cami'];
+const PLACE_DEFAULT_ON = PLACE_ORDER.filter(k => k !== 'cami');   // Camiler katmanı varsayılan kapalı
 const ico = (k, color, size=14) => `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${(window.LUCIDE||{})[k]||''}</svg>`;
 const badge = (k, color, size=20) => `<span class="cbadge" style="background:${color};width:${size}px;height:${size}px">${ico(k,'#fff',Math.round(size*.62))}</span>`;
 function pinImage(color, icon, square){
@@ -41,8 +43,8 @@ LS.set('base', null);  // eski 'sokak altlığı kapalı' tercihi artık yok; al
 const CATCHIPS = ['tiyatro','atolye','muze','spor'];
 /* ---------- veri kaynağı: yerel sunucu ya da statik dosyalar ---------- */
 const STATIC = document.querySelector('meta[name="disarida-static"]')?.content === '1';
-const URLS = STATIC ? {districts:'data/districts.geojson', sides:'data/sides.geojson', events:'data/events.json', places:'data/places.json'}
-                    : {districts:'/api/districts', sides:'/api/sides', events:'/api/events', places:'/api/places'};
+const URLS = STATIC ? {districts:'data/districts.geojson', sides:'data/sides.geojson', events:'data/events.json', places:'data/places.json', cami:'data/cami.json'}
+                    : {districts:'/api/districts', sides:'/api/sides', events:'/api/events', places:'/api/places', cami:'/api/cami'};
 const getJSON = async (u, fresh) => { const r = await fetch(u + (fresh && STATIC ? (u.includes('?')?'&':'?') + 't=' + Date.now() : ''), fresh ? {cache:'no-cache'} : {}); if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); };
 const istNow = () => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {timeZone:'Europe/Istanbul', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hourCycle:'h23'}).formatToParts(new Date()).map(x => [x.type, x.value]));
   return {date:`${p.year}-${p.month}-${p.day}`, time:`${p.hour}:${p.minute}`}; };
@@ -96,7 +98,7 @@ const AYLAR = ['Oca','Şub','Mar','Nis','May','Haz','Tem','Ağu','Eyl','Eki','Ka
 const GUN = ['Paz','Pzt','Sal','Çar','Per','Cum','Cmt'];
 
 const S = {home:LS.get('home', null), age:Object.assign({groups:[], kids:[], hideUnknown:false, showAdult:false, showUnclear:true}, LS.get('age', {})), date:null, pop:null, cal:null, favs:Object.assign({e:{}, p:{}}, LS.get('favs', {})), view:null, pickHome:false,
-  catOn:new Set(LS.get('cats', null) || Object.keys(CAT_NAME)), places:[], placeOn:new Set(LS.get('placeLayers', null) || PLACE_ORDER), placeDetail:null, data:null, events:[], level:'city', side:null, district:null, venue:null, detail:null, filters:new Set(), q:'', sort:'date', chipsOpen:false, open:{}, mapFs:false};
+  catOn:new Set(LS.get('cats', null) || Object.keys(CAT_NAME)), places:[], placeOn:new Set(LS.get('placeLayers', null) || PLACE_DEFAULT_ON), camiLoaded:false, camiLoading:null, placeDetail:null, data:null, events:[], level:'city', side:null, district:null, venue:null, detail:null, filters:new Set(), q:'', sort:'date', chipsOpen:false, open:{}, mapFs:false};
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fold = s => String(s||'').replace(/İ/g,'i').replace(/I/g,'ı').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/ı/g,'i');
@@ -353,7 +355,7 @@ map.on('load', async () => {
     sideMarkers[k] = {el, m:new maplibregl.Marker({element:el}).setLngLat(ll).addTo(map)};
   });
   placeHomeMarker();
-  map.on('zoom', labelVis); 
+  map.on('zoom', labelVis); map.on('zoomend', camiHint);
 
   map.on('mousemove','d-fill', e => {
     const f = e.features[0]; if (!f) return;
@@ -376,6 +378,7 @@ map.on('load', async () => {
   });
   [...PL_LAYERS,'cl','pt'].forEach(l => { map.on('mouseenter',l,()=>{map.getCanvas().style.cursor='pointer'; hideTip();}); map.on('mouseleave',l,()=>map.getCanvas().style.cursor=''); });
   map.fitBounds(CITY_B, {padding:{top:60,bottom:40,left:30,right:30}, duration:0});
+  if (S.placeOn.has('cami')) loadCami().then(ok => { if (!ok) S.placeOn.delete('cami'); render(); });
   render(); labelVis(); initVitrin();
   if (window.DisaridaUcretsiz) DisaridaUcretsiz.attach();
   if (!LS.get('welcomed', false) && !new URLSearchParams(location.search).get('e') && new URLSearchParams(location.search).get('liste') !== 'ucretsiz-haftasonu') openHomeDialog(true);
@@ -467,6 +470,25 @@ function setPlaces(d){
   S.placeById = new Map(S.places.map(p => [p.id, p]));
   S.placeCounts = d.counts || {};
 }
+/* Camiler: ayrı dosya (cami.json), yalnızca katman açılınca bir kez yüklenir ve S.places'e eklenir */
+function loadCami(){
+  if (S.camiLoaded) return Promise.resolve(true);
+  if (S.camiLoading) return S.camiLoading;
+  S.camiLoading = getJSON(URLS.cami, true).then(d => {
+    const base = S.places.length;
+    const add = (d.places || []).map((p,i) => ({...p, _i:base+i, gmaps:`https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lon}`,
+      notes: p.unnamed ? 'İsim bilgisi bulunamadı: OpenStreetMap kaydında bu caminin adı yok.' : p.notes,
+      _s: fold([p.name, p.district, PLACE.cami.label, ...(p.subtypes||[])].join(' '))}));
+    S.places.push(...add); add.forEach(p => S.placeById.set(p.id, p));
+    S.camiLoaded = true; S.camiCount = add.length; return true;
+  }).catch(err => { console.warn('cami.json yüklenemedi', err); S.camiLoading = null; return false; });
+  return S.camiLoading;
+}
+function nearestCami(e, n=2, maxKm=3){
+  if (!S.camiLoaded || !S.placeOn.has('cami') || e.lat == null) return [];
+  return S.places.filter(p => p.cat==='cami').map(p => ({p, km:hav(e.lat, e.lon, p.lat, p.lon)})).filter(x => x.km <= maxKm).sort((a,b) => a.km-b.km).slice(0, n);
+}
+const mTxt = km => km < 1 ? `${Math.round(km*1000/10)*10} m` : `${kmTxt(Math.round(km*10)/10)} km`;
 function placeRank(p){ return p.minzoom*1000 - Math.min(999, (p.event_ids?.length||0)*50 + Math.log1p(p.area_ha||0)*40); }
 function updatePlaces(){
   const src = map.getSource('places'); if (!src) return;
@@ -801,6 +823,8 @@ function renderDetail(e){
   const pinNote = e.lat==null ? '<small>Konum bulunamadı, haritada gösterilmiyor.</small>' : (e.geo_source==='nominatim' ? '<small>Konum: mekan adından OpenStreetMap ile bulundu.</small>' : '<small>Konum: kaynakta yazan koordinat.</small>');
   const ed = dist(e);
   const distH = ed!=null ? `${kmTxt(ed)} km kuş uçuşu<small>Araba: ~${carMin(ed)} dk <i>(kaba tahmin: kuş uçuşu × 1,3, ort. 32 km/sa; gerçek rota değil)</i></small><small>Toplu taşıma: Bilgi bulunamadı, aşağıdaki Google Maps bağlantısına bakın.</small>` : (e.lat==null ? UNK : NOHOME);
+  const nc = nearestCami(e);
+  const camiH = nc.length ? `<tr><th>Yakın camiler</th><td>${nc.map(x => `<a href="#" class="camilink" data-camid="${esc(x.p.id)}">${esc(x.p.name)}</a> · ${mTxt(x.km)}`).join('<br>')}<small>Kuş uçuşu mesafe; OpenStreetMap verisi. Camiler katmanı açıkken gösterilir.</small></td></tr>` : '';
   const srcs = e.sources.map(s => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.name)}</a>`).join('<br>');
   const ver = e.collected_at ? `<small>Kaynaktan alındı: ${esc(new Date(e.collected_at).toLocaleString('tr-TR',{dateStyle:'medium',timeStyle:'short'}))}</small>` : '';
   const AUD = {aile:['y','Çocuk/aile için uygun görünüyor'], yetiskin:['n','Yetişkinlere yönelik'], belirsiz:['u','Belirsiz']};
@@ -820,6 +844,7 @@ function renderDetail(e){
       <tr><th>Süre</th><td>${e.duration_minutes?e.duration_minutes+' dk':UNK}</td></tr>
       <tr><th>Mekan</th><td>${addr}${dnote}${pinNote}</td></tr>
       <tr><th>Evime uzaklık</th><td>${distH}</td></tr>
+      ${camiH}
       <tr><th>Durum</th><td>${e.sold_out===1?'<b style="color:#a33">Biletler tükendi</b>':'Yaklaşan'}</td></tr>
       <tr><th>Kaynak</th><td>${srcs}${ver}</td></tr>
     </table>
@@ -838,6 +863,7 @@ function renderDetail(e){
     ${e.ticket_url ? '' : '<p class="psub" style="margin-top:6px">Bilet bağlantısı: Bilgi bulunamadı</p>'}`;
   $('#panel-body').innerHTML = body; $('#panel-body').scrollTop = 0;
   $('#d-ics').onclick = () => downloadIcs(e);
+  $('#panel-body').querySelectorAll('.camilink').forEach(a => a.onclick = ev => { ev.preventDefault(); openPlace(a.dataset.camid, true); });
   if (window.__paylas) window.__paylas.onDetail(e);
   if (window.__yorumlar) window.__yorumlar.onEvent(e);
   foot();
@@ -880,15 +906,24 @@ function foot(){
   $('#panel-foot').innerHTML = `Son tarama: ${esc(last)} · ${st.upcoming} yaklaşan etkinlik · ${st.with_pin} haritada, ${st.without_pin} konumsuz`;
 }
 const legend = $('#legend');
+function camiHint(){ const h = $('#camihint'); if (h) h.hidden = !(S.placeOn.has('cami') && S.camiLoaded && map.getZoom() < 11.8); }
 function renderLegend(){
   if (!legend) return;
   const pc = {}; S.places.forEach(p => pc[p.cat] = (pc[p.cat]||0)+1);
   // event counts: all other active filters (date, weekend, age, search, area) applied, category toggle ignored
   const ec = {}; S.events.forEach(e => { if (passChips(e, true) && (S.level==='city' || inArea(e))) ec[e.cat_group] = (ec[e.cat_group]||0)+1; });
   legend.innerHTML = `<button class="lg-x" data-act="legend-close" aria-label="Katmanları kapat">${ico('x','currentColor',14)}</button><div class="lg-h">Etkinlikler <small>(açıp kapatın)</small></div><div class="lg-pl lg-evc">${Object.entries(CAT_NAME).map(([k,l]) => `<label class="${S.catOn.has(k)?'on':''}"><input type="checkbox" data-c="${k}" ${S.catOn.has(k)?'checked':''}>${badge(CAT_ICON[k], CAT_COLOR[k], 18)}<span>${esc(l)}</span><em>${ec[k]||0}</em></label>`).join('')}</div>
-    <div class="lg-h">Yerler <small>(açıp kapatın)</small></div><div class="lg-pl">${PLACE_ORDER.map(k => `<label class="${S.placeOn.has(k)?'on':''}" title="${esc(PLACE[k].desc)}"><input type="checkbox" data-k="${k}" ${S.placeOn.has(k)?'checked':''}>${badge(PLACE[k].icon, PLACE[k].color, 18)}<span>${esc(PLACE[k].label)}</span><em>${pc[k]||0}</em></label>`).join('')}</div>
-    <div class="lg-note">Küçük parklar ve oyun alanları yakınlaştırınca görünür.</div>`;
-  legend.querySelectorAll('input[data-k]').forEach(i => i.onchange = () => { i.checked ? S.placeOn.add(i.dataset.k) : S.placeOn.delete(i.dataset.k); LS.set('placeLayers', [...S.placeOn]); S.open = {}; render(); });
+    <div class="lg-h">Yerler <small>(açıp kapatın)</small></div><div class="lg-pl">${PLACE_ORDER.map(k => `<label class="${S.placeOn.has(k)?'on':''}" title="${esc(PLACE[k].desc)}"><input type="checkbox" data-k="${k}" ${S.placeOn.has(k)?'checked':''}>${badge(PLACE[k].icon, PLACE[k].color, 18)}<span>${esc(PLACE[k].label)}</span><em>${k==='cami' && !S.camiLoaded ? '' : (pc[k]||0)}</em></label>`).join('')}</div>
+    <div class="lg-note">Küçük parklar ve oyun alanları yakınlaştırınca görünür. Camiler varsayılan kapalıdır; açınca yakınlaştırdıkça belirir.</div><div class="lg-note lg-hint" id="camihint" hidden>Camiler haritada yakınlaştırdıkça görünür: bir ilçeye veya mahalleye yaklaşın.</div>`;
+  legend.querySelectorAll('input[data-k]').forEach(i => i.onchange = async () => {
+    const k = i.dataset.k; i.checked ? S.placeOn.add(k) : S.placeOn.delete(k); LS.set('placeLayers', [...S.placeOn]); S.open = {};
+    if (k === 'cami' && i.checked && !S.camiLoaded) {
+      const lab = i.closest('label'), em = lab && lab.querySelector('em'); if (em) em.textContent = '…';
+      await loadCami();
+      if (!S.camiLoaded) { S.placeOn.delete('cami'); LS.set('placeLayers', [...S.placeOn]); alert('Camiler yüklenemedi. Bağlantınızı kontrol edip tekrar deneyin.'); }
+    }
+    render(); });
+  camiHint();
   legend.querySelectorAll('input[data-c]').forEach(i => i.onchange = () => { i.checked ? S.catOn.add(i.dataset.c) : S.catOn.delete(i.dataset.c); LS.set('cats', [...S.catOn]); S.open = {}; render(); });
 }
 
@@ -1085,7 +1120,7 @@ function suggest(){
   ['Anadolu','Avrupa'].forEach(s => fold(s+' yakasi').includes(v) && sugItems.push({t:s+' Yakası', k:'YAKA', a:()=>go({level:'side', side:s})}));
   districtFC.features.filter(f => fold(f.properties.name).includes(v)).slice(0,5).forEach(f => sugItems.push({t:f.properties.name, k:'İLÇE · '+(counts.c[f.properties.name]||0), a:()=>go({level:'district', district:f.properties.name, side:f.properties.side})}));
   S.events.filter(e => fold(e.title).includes(v) && passChips(e)).slice(0,6).forEach(e => sugItems.push({t:e.title, k:dshort(e.start_date), a:()=>openDetail(e.id)}));
-  S.places.filter(p => fold(p.name).includes(v)).sort((a,b)=>a.minzoom-b.minzoom).slice(0,4).forEach(p => sugItems.push({t:p.name, k:'YER · '+PLACE[p.cat].short, a:()=>{ q.value=''; S.q=''; openPlace(p.id, true); }}));
+  S.places.filter(p => (p.cat!=='cami' || S.placeOn.has('cami')) && fold(p.name).includes(v)).sort((a,b)=>a.minzoom-b.minzoom).slice(0,4).forEach(p => sugItems.push({t:p.name, k:'YER · '+PLACE[p.cat].short, a:()=>{ q.value=''; S.q=''; openPlace(p.id, true); }}));
   paintSug();
 }
 function paintSug(){
