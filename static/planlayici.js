@@ -78,6 +78,12 @@ function ageCheck(e){   // true: uygun, null: bilinmiyor, false: uygun değil
   if (!e.age_known) return null;
   return (e.age_min ?? 0) <= lo && (e.age_max ?? 99) >= hi;
 }
+function featuredItemList(){
+  // app.js'teki eş fonksiyon IIFE içinde kaldığı için burada tekrarlandı; yoksa Planı oluştur ReferenceError veriyor.
+  const f = (S().data && S().data.featured) || {};
+  if (Array.isArray(f)) return f;
+  return [...(f.tiyatro || []), ...(f.atolye || [])];
+}
 function evBase(e, D){
   if (e.lat == null || !onDay(e, D) || e.sold_out === 1) return null;
   const a = ageCheck(e); if (a === false) return null;
