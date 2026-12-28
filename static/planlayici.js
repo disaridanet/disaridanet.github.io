@@ -6,6 +6,10 @@
 (() => {
 'use strict';
 const DC = {"Adalar":[40.8742,29.1293],"Arnavutköy":[41.1845,28.7412],"Ataşehir":[40.9929,29.1135],"Avcılar":[40.9799,28.7217],"Bahçelievler":[41.0031,28.8658],"Bakırköy":[40.9783,28.8744],"Bayrampaşa":[41.0346,28.9118],"Bağcılar":[41.0345,28.8568],"Başakşehir":[41.1076,28.7951],"Beykoz":[41.1343,29.092],"Beylikdüzü":[41.0038,28.6373],"Beyoğlu":[41.0284,28.9737],"Beşiktaş":[41.0428,29.0075],"Büyükçekmece":[41.0217,28.5798],"Esenler":[41.0376,28.8825],"Esenyurt":[41.0343,28.6801],"Eyüpsultan":[41.0478,28.9327],"Fatih":[41.0064,28.9759],"Gaziosmanpaşa":[41.0578,28.9122],"Güngören":[41.0253,28.8727],"Kadıköy":[40.9913,29.0246],"Kartal":[40.8885,29.1859],"Kağıthane":[41.0812,28.973],"Küçükçekmece":[40.9919,28.7712],"Maltepe":[40.9248,29.1311],"Pendik":[40.8769,29.235],"Sancaktepe":[40.9905,29.2289],"Sarıyer":[41.1686,29.0573],"Silivri":[41.0742,28.2482],"Sultanbeyli":[40.967,29.2671],"Sultangazi":[41.1043,28.8614],"Tuzla":[40.8162,29.3034],"Zeytinburnu":[40.9899,28.9037],"Çatalca":[41.1437,28.4605],"Çekmeköy":[41.0352,29.1739],"Ümraniye":[41.0256,29.0963],"Üsküdar":[41.0266,29.0151],"Şile":[41.1744,29.6125],"Şişli":[41.0638,28.9832]};
+if (window.DisaridaSehir && window.DisaridaSehir.id === 'bursa') {
+  Object.keys(DC).forEach(k => delete DC[k]);
+  Object.assign(DC, {"Büyükorhan": [39.7442, 28.87015], "Gemlik": [40.44642, 29.17973], "Gürsu": [40.26437, 29.20786], "Harmancık": [39.69887, 29.14088], "İnegöl": [40.0203, 29.52498], "İznik": [40.47413, 29.69059], "Karacabey": [40.23819, 28.38854], "Keles": [39.88989, 29.27175], "Kestel": [40.18674, 29.30463], "Mudanya": [40.32607, 28.76995], "Mustafakemalpaşa": [39.97019, 28.51704], "Nilüfer": [40.18286, 28.8324], "Orhaneli": [39.89718, 28.91363], "Orhangazi": [40.45275, 29.37462], "Osmangazi": [40.17015, 29.02064], "Yenişehir": [40.24849, 29.62107], "Yıldırım": [40.16402, 29.13616]});
+}
 const DISTRICTS = Object.keys(DC).sort((a, b) => a.localeCompare(b, 'tr'));
 const XI = {   // Lucide (ISC) — icons.js'de olmayanlar
   route:'<circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/>',
@@ -216,6 +220,7 @@ const PKEYS = ['plan', 'yas', 'ilce', 'konum', 'gun', 'ucretsiz', 'kapali', 'd']
 function planUrl(){
   const u = new URL(location.href); PKEYS.forEach(k => u.searchParams.delete(k));
   u.searchParams.set('plan', '1');
+  if (window.DisaridaSehir && window.DisaridaSehir.id !== 'istanbul') u.searchParams.set('sehir', window.DisaridaSehir.id);
   if (P.ages.length) u.searchParams.set('yas', P.ages.join(','));
   if (P.origin.kind === 'ilce') u.searchParams.set('ilce', P.origin.name);
   else u.searchParams.set('konum', `${P.origin.lat.toFixed(3)},${P.origin.lon.toFixed(3)}`);

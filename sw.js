@@ -3,7 +3,7 @@
    Sayfalar ve veri JSON/API: network-first (güncel veri öncelikli, offline'da cache)
    Harita karoları (OSM) ve Nominatim: cache'lenmez
 */
-const VERSION = 'disarida-pwa-v17';
+const VERSION = 'disarida-pwa-v19';
 const SHELL = VERSION + '-shell';
 const DATA = VERSION + '-data';
 
@@ -16,6 +16,8 @@ const PRECACHE = [
   '/static/icon-512.png',
   '/static/icon-512-maskable.png',
   '/static/styles.css',
+  '/static/sehir.js',
+  '/static/sehir.css',
   '/static/app.js',
   '/static/icons.js',
   '/static/paylas.css',
@@ -60,8 +62,9 @@ function sameOrigin(url) {
 
 function isData(url) {
   const p = new URL(url, self.location.href).pathname;
-  return /^\/api\/(events|places|districts|sides|stats|sources)\/?$/.test(p)
-    || /^\/data\/(events|places|districts|sides)\.(json|geojson)$/.test(p);
+  return /^\/api\/(events|places|districts|sides|stats|sources|cities)\/?$/.test(p)
+    || /^\/data\/(events|places|districts|sides)\.(json|geojson)$/.test(p)
+    || /^\/data\/bursa\/(events|places|districts|sides|cami)\.(json|geojson)$/.test(p);
 }
 
 function isShell(url) {

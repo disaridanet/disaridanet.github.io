@@ -54,8 +54,13 @@ function fnv1a(str){
   for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
   return h;
 }
+function eventCity(e){
+  return (e && e.city) || (window.DisaridaSehir ? window.DisaridaSehir.id : 'istanbul');
+}
 function eventSeed(e){
-  return [fold(e.title || ''), e.start_date || '', e.start_time || '', fold(e.venue || '')].join('\t');
+  const seed = [fold(e.title || ''), e.start_date || '', e.start_time || '', fold(e.venue || '')].join('\t');
+  const c = eventCity(e);
+  return c !== 'istanbul' ? c + '\t' + seed : seed;
 }
 function eventKey(e){
   const seed = eventSeed(e);
@@ -75,7 +80,8 @@ function findByKey(key){
   return hits[0];
 }
 function shareUrl(e){
-  return SITE + '?e=' + eventKey(e);
+  const c = eventCity(e);
+  return SITE + (c !== 'istanbul' ? '?sehir=' + encodeURIComponent(c) + '&e=' : '?e=') + eventKey(e);
 }
 function paylasMetni(e){
   const lines = ['*' + nice(e.title) + '*', ''];
@@ -97,7 +103,10 @@ function slug(t){
 function setParam(key){
   try {
     const u = new URL(location.href);
-    if (key) u.searchParams.set('e', key);
+    if (key) {
+      u.searchParams.set('e', key);
+      if (window.DisaridaSehir && window.DisaridaSehir.id !== 'istanbul') u.searchParams.set('sehir', window.DisaridaSehir.id);
+    }
     else u.searchParams.delete('e');
     const next = u.pathname + u.search + u.hash;
     if (next !== location.pathname + location.search + location.hash) history.replaceState(null, '', next);

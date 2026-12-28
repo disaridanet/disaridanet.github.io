@@ -2,6 +2,9 @@
    Yerel sunucuyla (/api/...) ya da statik sitede (data/*.json, <meta name="disarida-static" content="1">) çalışır. */
 (() => {
 'use strict';
+const CITY = window.DisaridaSehir;
+const IS_IST = !CITY || CITY.id === 'istanbul';
+const CITY_CFG = CITY ? CITY.cfg : null;
 const UNK = '<span class="unk">Bilgi bulunamadı</span>';
 const NOHOME = '<span class="unk">Ev konumu seçilmedi</span> <button class="linkbtn" data-act="home">Ev konumu seç</button>';
 const CAT_ORDER = ['Tiyatro & Gösteri','Atölye','Müze & Bilim','Sergi','Doğa & Hayvan','Konser & Müzik','Festival & Şenlik','Spor','Diğer'];
@@ -15,7 +18,7 @@ const PLACE = {
   cocuk:{label:'Çocuk Eğlence ve Aktivite Merkezleri', short:'Çocuk eğlence', icon:'ferris-wheel', color:'#cf5679', desc:'Kapalı oyun alanı, trambolin, bilim merkezi, müze'},
   gezi:{label:'Gezi ve Keşif Noktaları', short:'Gezi & keşif', icon:'compass', color:'#3f6c9a', desc:'Sahil, tarihi yerler, seyir noktası, mesire, köyler, rotalar'},
   cami:{label:'Camiler', short:'Cami', icon:'moon-star', color:'#4b4e9e', desc:'İstanbul\'daki camiler ve mescitler (OpenStreetMap). Varsayılan kapalı; yakınlaştırdıkça görünür.'}};
-const PLACE_ORDER = ['avm','park','acikhava','doga','cocuk','gezi','cami'];
+const PLACE_ORDER = ['avm','park','acikhava','doga','cocuk','gezi','cami'].filter(k => IS_IST || k !== 'cami');
 const PLACE_DEFAULT_ON = PLACE_ORDER.filter(k => k !== 'cami');   // Camiler katmanı varsayılan kapalı
 const ico = (k, color, size=14) => `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${(window.LUCIDE||{})[k]||''}</svg>`;
 const badge = (k, color, size=20) => `<span class="cbadge" style="background:${color};width:${size}px;height:${size}px">${ico(k,'#fff',Math.round(size*.62))}</span>`;
@@ -37,14 +40,23 @@ const DATECHIPS = ['bugun','yarin','g3','g7','hs','ghs'];
 const EXCL = [DATECHIPS,['ucretsiz','ucretli'],['acik','kapali']];
 const AGE_GROUPS = [['g0','0–2 yaş',0,2.99],['g3','3–5 yaş',3,5.99],['g6','6–8 yaş',6,8.99],['g9','9–12 yaş',9,12.99],['g13','13+ yaş',13,99]];
 const AYLAR_UZUN = ['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
-const LS = { get(k, d){ try { const v = localStorage.getItem('radar.'+k); return v ? JSON.parse(v) : d; } catch(_) { return d; } },
-             set(k, v){ try { v == null ? localStorage.removeItem('radar.'+k) : localStorage.setItem('radar.'+k, JSON.stringify(v)); } catch(_){} } };
+const cityKey = k => (!IS_IST && ['home','favs','welcomed'].includes(k)) ? CITY.key(k) : k;
+const LS = { get(k, d){ try { const v = localStorage.getItem('radar.'+cityKey(k)); return v ? JSON.parse(v) : d; } catch(_) { return d; } },
+             set(k, v){ try { v == null ? localStorage.removeItem('radar.'+cityKey(k)) : localStorage.setItem('radar.'+cityKey(k), JSON.stringify(v)); } catch(_){} } };
 LS.set('base', null);  // eski 'sokak altlığı kapalı' tercihi artık yok; altlık her zaman açık
 const CATCHIPS = ['tiyatro','atolye','muze','spor'];
 /* ---------- veri kaynağı: yerel sunucu ya da statik dosyalar ---------- */
 const STATIC = document.querySelector('meta[name="disarida-static"]')?.content === '1';
 const URLS = STATIC ? {districts:'data/districts.geojson', sides:'data/sides.geojson', events:'data/events.json', places:'data/places.json', cami:'data/cami.json'}
                     : {districts:'/api/districts', sides:'/api/sides', events:'/api/events', places:'/api/places', cami:'/api/cami'};
+if (!IS_IST) {
+  for (const k of Object.keys(URLS)) {
+    if (STATIC) {
+      const ext = (k === 'districts' || k === 'sides') ? 'geojson' : 'json';
+      URLS[k] = 'data/' + CITY.id + '/' + k + '.' + ext;
+    } else URLS[k] = CITY.api(URLS[k]);
+  }
+}
 const getJSON = async (u, fresh) => { const r = await fetch(u + (fresh && STATIC ? (u.includes('?')?'&':'?') + 't=' + Date.now() : ''), fresh ? {cache:'no-cache'} : {}); if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); };
 const istNow = () => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {timeZone:'Europe/Istanbul', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hourCycle:'h23'}).formatToParts(new Date()).map(x => [x.type, x.value]));
   return {date:`${p.year}-${p.month}-${p.day}`, time:`${p.hour}:${p.minute}`}; };
@@ -66,23 +78,23 @@ function localDistrict(lat, lon){
 }
 async function locateDistrict(lat, lon){
   if (STATIC) return localDistrict(lat, lon);
-  try { return (await (await fetch(`/api/locate?lat=${lat}&lon=${lon}`)).json()).district; } catch(_) { return localDistrict(lat, lon); }
+  try { return (await (await fetch((CITY ? CITY.api(`/api/locate?lat=${lat}&lon=${lon}`) : `/api/locate?lat=${lat}&lon=${lon}`))).json()).district; } catch(_) { return localDistrict(lat, lon); }
 }
 // statik adres arama: önce ilçe/yer listesi (yazarken), OpenStreetMap Nominatim yalnızca kullanıcı "Adreste ara" deyince
 // (Nominatim kuralları: otomatik tamamlama yok, en fazla 1 istek/sn, sonuçlar önbellekte, atıf gösterilir)
 function localGeocode(v){
   const fq = fold(v), out = [];
-  (districtFC?.features || []).forEach(f => { const p = f.properties; if (fold(p.name).includes(fq)) out.push({name:p.name, detail:`İlçe merkezi · ${p.side} Yakası`, lat:p.center_lat ?? p.label_lat, lon:p.center_lon ?? p.label_lon, district:p.name, kind:'ilce'}); });
+  (districtFC?.features || []).forEach(f => { const p = f.properties; if (fold(p.name).includes(fq)) out.push({name:p.name, detail:IS_IST ? `İlçe merkezi · ${p.side} Yakası` : `İlçe · ${CITY_CFG.name}`, lat:p.center_lat ?? p.label_lat, lon:p.center_lon ?? p.label_lon, district:p.name, kind:'ilce'}); });
   for (const p of S.places) { if (out.length >= 8) break; if (p.minzoom <= 11 && !p.from_events && fold(p.name).includes(fq)) out.push({name:p.name, detail:`${p.district || ''} · yer`, lat:p.lat, lon:p.lon, district:p.district, kind:'yer'}); }
   return out.slice(0, 8);
 }
 let nomLast = 0;
 async function nominatim(v){
-  const key = 'nom.' + fold(v);
+  const key = 'nom.' + (IS_IST ? '' : CITY.id + '.') + fold(v);
   try { const c = sessionStorage.getItem(key); if (c) return JSON.parse(c); } catch(_){}
   const wait = 1100 - (Date.now() - nomLast); if (wait > 0) await new Promise(r => setTimeout(r, wait));
   nomLast = Date.now();
-  const u = 'https://nominatim.openstreetmap.org/search?' + new URLSearchParams({q:v, format:'jsonv2', limit:'6', countrycodes:'tr', viewbox:'27.95,41.60,29.95,40.80', bounded:'1', 'accept-language':'tr', addressdetails:'1'});
+  const u = 'https://nominatim.openstreetmap.org/search?' + new URLSearchParams({q:v, format:'jsonv2', limit:'6', countrycodes:'tr', viewbox:IS_IST ? '27.95,41.60,29.95,40.80' : CITY_CFG.viewbox, bounded:'1', 'accept-language':'tr', addressdetails:'1'});
   const hits = await (await fetch(u, {headers:{'Accept':'application/json'}})).json();
   const res = [];
   const seen = new Set();
@@ -200,7 +212,7 @@ function calTimes(e){
   else note = 'Bitiş saati: Bilgi bulunamadı';
   return {allDay:false, start:st, end:en, note};
 }
-const calLoc = e => [e.venue, e.address, e.district, 'İstanbul'].filter(Boolean).filter((v,i,a) => a.indexOf(v)===i).join(', ');
+const calLoc = e => [e.venue, e.address, e.district, IS_IST ? 'İstanbul' : CITY_CFG.name].filter(Boolean).filter((v,i,a) => a.indexOf(v)===i).join(', ');
 function calDesc(e, t){
   return [t.note, e.age_label ? 'Yaş: '+e.age_label : (ageText(e) ? 'Yaş: '+ageText(e) : ''), e.ticket_url ? 'Bilet: '+e.ticket_url : '', 'Kaynak: '+e.official_url].filter(Boolean).join('\n');
 }
@@ -284,7 +296,7 @@ const map = new maplibregl.Map({
     sources:{base:{type:'raster', tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], tileSize:256, maxzoom:19, attribution:'© OpenStreetMap katkıcıları'}},
     layers:[{id:'bg', type:'background', paint:{'background-color':'#f3ead9'}},
             {id:'base', type:'raster', source:'base', layout:{visibility:'visible'}, paint:{'raster-opacity':['interpolate',['linear'],['zoom'],10.5,0,13,.7],'raster-saturation':-.75,'raster-contrast':-.15,'raster-brightness-min':.08}}]},
-  center:[28.98,41.08], zoom:8.6, minZoom:7.5, maxZoom:17, dragRotate:false, pitchWithRotate:false
+  center:IS_IST ? [28.98,41.08] : CITY_CFG.center, zoom:IS_IST ? 8.6 : CITY_CFG.zoom, minZoom:7.5, maxZoom:17, dragRotate:false, pitchWithRotate:false
 });
 map.addControl(new maplibregl.NavigationControl({showCompass:false}), 'top-right');
 map.touchZoomRotate.disableRotation();
@@ -302,18 +314,21 @@ function sideBounds(side){
   let b=null; districtFC.features.filter(f=>f.properties.side===side).forEach(f=>{const x=bbox(f.geometry); b=b?[[Math.min(b[0][0],x[0][0]),Math.min(b[0][1],x[0][1])],[Math.max(b[1][0],x[1][0]),Math.max(b[1][1],x[1][1])]]:x;}); return b;
 }
 const PL_LAYERS = ['pl-0','pl-10','pl-11','pl-12','pl-13','pl-14'];
-const CITY_B = [[28.0,40.80],[29.95,41.60]];
+const CITY_B = IS_IST ? [[28.0,40.80],[29.95,41.60]] : CITY_CFG.bounds;
 
 map.on('load', async () => {
   map.setLayoutProperty('base','visibility','visible');
   let sides;
   try {
-    const [dj, sj, ej, pj] = await Promise.all([getJSON(URLS.districts), getJSON(URLS.sides), getJSON(URLS.events, true), getJSON(URLS.places, true)]);
+    const [dj, sj, ej, pj] = await Promise.all([getJSON(URLS.districts), (IS_IST ? getJSON(URLS.sides) : Promise.resolve({type:'FeatureCollection',features:[]})), getJSON(URLS.events, true), getJSON(URLS.places, true)]);
     districtFC = dj; sides = sj; setData(ej); setPlaces(pj);
   } catch (err) { $('#panel-body').innerHTML = '<div class="empty">Veriler yüklenemedi. Sayfayı yenileyin.</div>'; console.warn(err); return; }
   await Promise.all([...Object.entries(CAT_ICON).map(([k,ic]) => pinImage(CAT_COLOR[k], ic, false).then(im => map.addImage('ev-'+k, im, {pixelRatio:2}))),
                      ...Object.entries(PLACE).map(([k,p]) => pinImage(p.color, p.icon, true).then(im => map.addImage('pl-'+k, im, {pixelRatio:2})))]);
-  districtFC.features.forEach(f => { const p=f.properties; p.color = PAL[p.side][p.ci % 4]; });
+  const BURSA_PAL = ['#e6c7b9','#c7d1bb','#b8c6c8','#d6d2b1','#d9b2a3','#c9c0d4','#b9cfc4'];
+  districtFC.features.forEach((f, i) => { const p=f.properties; const ci=Number.isInteger(p.ci) ? p.ci : i;
+    p.color = PAL[p.side] ? PAL[p.side][ci % 4] : BURSA_PAL[ci % BURSA_PAL.length]; });
+  if (!IS_IST) window.__cityDistricts = districtFC;
   map.addSource('districts', {type:'geojson', data:districtFC, promoteId:'name'});
   map.addSource('sides', {type:'geojson', data:sides});
   map.addLayer({id:'d-fill', type:'fill', source:'districts', paint:{'fill-color':['get','color'],
@@ -346,7 +361,7 @@ map.on('load', async () => {
     const el = document.createElement('div'); el.className='dlabel'; el.textContent=f.properties.name;
     labelMarkers.push({el, area:f.properties.area_km2, m:new maplibregl.Marker({element:el}).setLngLat([f.properties.label_lon,f.properties.label_lat]).addTo(map)});
   });
-  [['Avrupa',[28.36,41.36],'Avrupa Yakası'],['Anadolu',[29.62,41.13],'Anadolu Yakası']].forEach(([k,ll,t]) => {
+  (IS_IST ? [['Avrupa',[28.36,41.36],'Avrupa Yakası'],['Anadolu',[29.62,41.13],'Anadolu Yakası']] : []).forEach(([k,ll,t]) => {
     const el = document.createElement('div'); el.className='slabel'; el.innerHTML=`<div class="t">${t}</div><div class="s"></div>`;
     el.addEventListener('click', ev => { ev.stopPropagation(); go({level:'side', side:k}); });
     el.addEventListener('mouseenter', () => { showTip(null, k); districtFC.features.forEach(f => f.properties.side===k && map.setFeatureState({source:'districts',id:f.properties.name},{hover:true})); });
@@ -377,11 +392,14 @@ map.on('load', async () => {
     if (d.length) go({level:'district', district:d[0].properties.name, side:d[0].properties.side});
   });
   [...PL_LAYERS,'cl','pt'].forEach(l => { map.on('mouseenter',l,()=>{map.getCanvas().style.cursor='pointer'; hideTip();}); map.on('mouseleave',l,()=>map.getCanvas().style.cursor=''); });
-  map.fitBounds(CITY_B, {padding:{top:60,bottom:40,left:30,right:30}, duration:0});
-  if (S.placeOn.has('cami')) loadCami().then(ok => { if (!ok) S.placeOn.delete('cami'); render(); });
+  if (IS_IST) map.fitBounds(CITY_B, {padding:{top:60,bottom:40,left:30,right:30}, duration:0});
+  else map.jumpTo({center:CITY_CFG.center, zoom:CITY_CFG.zoom});
+  if (IS_IST && S.placeOn.has('cami')) loadCami().then(ok => { if (!ok) S.placeOn.delete('cami'); render(); });
   render(); labelVis(); initVitrin();
   if (window.DisaridaUcretsiz) DisaridaUcretsiz.attach();
-  if (!LS.get('welcomed', false) && !new URLSearchParams(location.search).get('e') && new URLSearchParams(location.search).get('liste') !== 'ucretsiz-haftasonu') openHomeDialog(true);
+  const welcome = () => { if (!LS.get('welcomed', false) && !new URLSearchParams(location.search).get('e') && new URLSearchParams(location.search).get('liste') !== 'ucretsiz-haftasonu') openHomeDialog(true); };
+  if (CITY && CITY.pending) document.addEventListener('disarida:sehir', welcome, {once:true});
+  else welcome();
   window.__ready = true;
   if (window.__paylas) window.__paylas.onReady();
 });
@@ -447,7 +465,8 @@ function go(st){
   districtFC.features.forEach(f => map.setFeatureState({source:'districts', id:f.properties.name}, {dim: S.level==='side' ? f.properties.side!==S.side : (S.level==='district' ? f.properties.name!==S.district : false)}));
   if (S.level === 'district') { map.setFeatureState({source:'districts', id:S.district}, {sel:true}); prevSel = S.district; }
   const b = S.level==='city' ? CITY_B : S.level==='side' ? sideBounds(S.side) : districtBounds(S.district);
-  if (!st.noFly && b) map.fitBounds(b, {padding:{top:70,bottom:50,left:40,right:40}, duration:900, maxZoom:12.6});
+  if (!st.noFly && !IS_IST && S.level === 'city') map.easeTo({center:CITY_CFG.center, zoom:CITY_CFG.zoom, duration:900});
+  else if (!st.noFly && b) map.fitBounds(b, {padding:{top:70,bottom:50,left:40,right:40}, duration:900, maxZoom:12.6});
   if (selMarker) { selMarker.remove(); selMarker = null; }
   render();
 }
@@ -732,13 +751,13 @@ function render(){
   if (S.view === 'favs') return renderFavs();
   let area = list.filter(inArea), title, kicker, sub;
   if (S.venue) { area = list.filter(e => e.lat!=null && S.venue.keys.has(e.lat.toFixed(4)+','+e.lon.toFixed(4))); title = S.venue.title; kicker='MEKAN'; sub = area[0]?.district ? `${area[0].district} · ${area.length} etkinlik` : `${area.length} etkinlik`; }
-  else if (S.level==='city') { title='İstanbul'; kicker='DIŞARIDA'; sub=`Şehirde ne var? · etkinlikler ve yerler · ${S.data.stats.sources} kaynak`; }
+  else if (S.level==='city') { title=IS_IST ? 'İstanbul' : CITY_CFG.name; kicker='DIŞARIDA'; sub=`Şehirde ne var? · etkinlikler ve yerler · ${S.data.stats.sources} kaynak`; }
   else if (S.level==='side') { title=S.side+' Yakası'; kicker='YAKA'; sub=`${S.side==='Anadolu'?14:25} ilçe`; }
-  else { title=S.district; kicker=(S.side||'').toLocaleUpperCase('tr')+' YAKASI'; sub = (S.home && S.home.district===S.district) ? 'Evinizin olduğu ilçe' : ''; }
+  else { title=S.district; kicker=IS_IST ? (S.side||'').toLocaleUpperCase('tr')+' YAKASI' : CITY_CFG.name.toLocaleUpperCase('tr'); sub = (S.home && S.home.district===S.district) ? 'Evinizin olduğu ilçe' : ''; }
   $('#panel-head').innerHTML = `${(S.level!=='city'||S.venue)?'<button class="back" id="back">← Geri</button>':''}
     <div class="kicker">${esc(kicker)}</div><h1 class="ptitle ${title.length>14?'small':''}">${esc(title)}</h1>${sub?`<div class="psub">${esc(sub)}</div>`:''}<div class="diam">◆◆◆</div>`;
   $('#back')?.addEventListener('click', () => {
-    if (S.venue) { S.venue=null; render(); } else if (S.level==='district') go({level:'side', side:S.side}); else go({level:'city'}); });
+    if (S.venue) { S.venue=null; render(); } else if (S.level==='district' && IS_IST) go({level:'side', side:S.side}); else go({level:'city'}); });
   const pins = area.filter(e=>e.lat!=null).length;
   const hidA = S.age.showAdult ? 0 : hiddenAdults(S.venue ? S.events.filter(e => e.lat!=null && S.venue.keys.has(e.lat.toFixed(4)+','+e.lon.toFixed(4))) : S.events.filter(inArea));
   $('#toolbar').innerHTML = `<span>${area.length} etkinlik · ${pins} haritada${hidA ? ` · <button class="linkbtn" id="showadult" title="Kaynakta yetişkinlere yönelik olarak işaretlenmiş etkinlikler">${hidA} yetişkin etkinliği gizli · göster</button>` : ''}</span><span class="sort">Sırala: <button data-s="date" class="${S.sort==='date'?'on':''}">Tarih</button>|<button data-s="near" class="${S.sort==='near'?'on':''}" title="${S.home?'Ev konumunuza yakınlığa göre':'Önce ev konumunuzu seçin'}">Evime yakın</button></span>`;
@@ -746,13 +765,14 @@ function render(){
   $('#toolbar').querySelectorAll('button[data-s]').forEach(b => b.onclick = () => { if (b.dataset.s==='near' && !S.home) return openHomeDialog(); S.sort=b.dataset.s; render(); });
   const body = $('#panel-body');
   const yer = placesSection();
-  if (!area.length) { body.innerHTML = `<div class="empty">Bu seçimle eşleşen yaklaşan etkinlik bulunamadı.</div>` + yer; bindRows(body); return foot(); }
+  const ilce = !IS_IST && !S.venue ? '<label class="sehir-ilce"><span>İlçe</span><select id="sehir-ilce" aria-label="İlçe seç"><option value="">Tüm ilçeler</option>' + districtFC.features.map(f=>f.properties.name).sort((a,b)=>a.localeCompare(b,'tr')).map(n=>'<option value="'+esc(n)+'" '+(S.district===n?'selected':'')+'>'+esc(n)+' ('+(counts.c[n]||0)+')</option>').join('') + '</select></label>' : '';
+  if (!area.length) { body.innerHTML = ilce + `<div class="empty">Bu seçimle eşleşen yaklaşan etkinlik bulunamadı.</div>` + yer; bindRows(body); return foot(); }
   const groups = {};
   area.forEach(e => (groups[e.cat_label] ||= []).push(e));
   const so = (a,b) => (a.sold_out===1) - (b.sold_out===1);
   const cmp = (S.sort==='near' && S.home) ? (a,b)=>so(a,b) || (dist(a)??1e9)-(dist(b)??1e9) || a.start_date.localeCompare(b.start_date)
                                : (a,b)=>so(a,b) || eff(a).localeCompare(eff(b)) || isLong(a)-isLong(b) || (a.start_time||'').localeCompare(b.start_time||'');
-  let html = '';
+  let html = ilce;
   CAT_ORDER.filter(c => groups[c]).forEach(c => {
     const arr = groups[c].sort(cmp), lim = S.open[c] ? arr.length : 10;
     html += `<div class="sec"><span>${esc(c)} · ${arr.length}</span></div>`;
@@ -764,6 +784,8 @@ function render(){
   foot();
 }
 function bindRows(body){
+  const ilceSel = body.querySelector('#sehir-ilce');
+  if (ilceSel) ilceSel.onchange = () => ilceSel.value ? go({level:'district', district:ilceSel.value, side:null}) : go({level:'city'});
   body.querySelectorAll('.row').forEach(r => r.onclick = () => r.dataset.pid ? openPlace(r.dataset.pid, true) : openDetail(+r.dataset.id));
   bindFavs(body);
   body.querySelectorAll('.morebtn').forEach(b => b.onclick = () => { S.open[b.dataset.c]=true; render(); });
@@ -796,7 +818,7 @@ function row(e){
   else if (e.audience==='belirsiz') tags.push(`<span class="tag unclear" title="${esc(e.audience_reason||'Kaynakta yaş/hedef kitle bilgisi yok')}">UYGUNLUK BELİRSİZ</span>`);
   if (e.sold_out===1) tags.push('<span class="tag so">TÜKENDİ</span>');
   if (e.lat==null) tags.push('<span class="tag nopin" title="Konum bulunamadı; haritada gösterilemiyor">KONUMSUZ</span>');
-  const loc = [e.district || (e.outside_istanbul ? 'İstanbul dışı' : 'İlçe bilinmiyor'), e.venue].filter(Boolean).join(' · ');
+  const loc = [e.district || (e.outside_istanbul ? (IS_IST ? 'İstanbul' : CITY_CFG.name) + ' dışı' : 'İlçe bilinmiyor'), e.venue].filter(Boolean).join(' · ');
   const d = dist(e), km = d!=null ? ` · ${kmTxt(d)} km` : '';
   return `<div class="row" data-id="${e.id}"><div class="l1">${badge(CAT_ICON[e.cat_group]||'sparkles', CAT_COLOR[e.cat_group]||'#888', 18)}<span class="nm" title="${esc(nice(e.title))}">${esc(nice(e.title))}</span><span class="ra">${shareBtns(e)}${heart('e', e.id, isFavE(e))}</span></div>
     <div class="l2"><span class="meta"><b class="dt">${esc(when(e))}</b><span class="sep">·</span>${esc(loc)}${km}</span><span class="tags">${tags.join('')}</span></div></div>`;
@@ -819,7 +841,7 @@ function renderDetail(e){
   if (e.price_notes) price += `<small>${esc(e.price_notes)}</small>`;
   const io = {kapali:'Kapalı alan', acik:'Açık hava', mixed:'Açık + kapalı'}[e.indoor_outdoor] || UNK;
   const addr = [e.venue && `<b>${esc(e.venue)}</b>`, e.address && esc(e.address)].filter(Boolean).join('<br>') || UNK;
-  const dnote = e.district ? `<small>İlçe: ${esc(e.district)}${e.district_how==='kaynak ilçesi'?' (etkinliği yayınlayan belediye)':''}</small>` : (e.outside_istanbul?'<small>İstanbul dışında</small>':'');
+  const dnote = e.district ? `<small>İlçe: ${esc(e.district)}${e.district_how==='kaynak ilçesi'?' (etkinliği yayınlayan belediye)':''}</small>` : (e.outside_istanbul?(IS_IST ? '<small>İstanbul dışında</small>' : '<small>'+esc(CITY_CFG.name)+' dışında</small>'):'');
   const pinNote = e.lat==null ? '<small>Konum bulunamadı, haritada gösterilmiyor.</small>' : (e.geo_source==='nominatim' ? '<small>Konum: mekan adından OpenStreetMap ile bulundu.</small>' : '<small>Konum: kaynakta yazan koordinat.</small>');
   const ed = dist(e);
   const distH = ed!=null ? `${kmTxt(ed)} km kuş uçuşu<small>Araba: ~${carMin(ed)} dk <i>(kaba tahmin: kuş uçuşu × 1,3, ort. 32 km/sa; gerçek rota değil)</i></small><small>Toplu taşıma: Bilgi bulunamadı, aşağıdaki Google Maps bağlantısına bakın.</small>` : (e.lat==null ? UNK : NOHOME);
@@ -892,7 +914,7 @@ function renderChips(){
   });
 }
 function renderCrumbs(){
-  const parts = [['İstanbul', () => go({level:'city'}), S.level==='city']];
+  const parts = [[IS_IST ? 'İstanbul' : CITY_CFG.name, () => go({level:'city'}), S.level==='city']];
   if (S.side) parts.push([S.side+' Yakası', () => go({level:'side', side:S.side}), S.level==='side']);
   if (S.district) parts.push([S.district, () => go({level:'district', district:S.district, side:S.side}), S.level==='district']);
   const c = $('#crumbs'); c.innerHTML = '';
@@ -1070,13 +1092,13 @@ function openHomeDialog(first){
   const nomBtn = v => `<button class="hnom" id="hnom">${ico('search','currentColor',13)} “${esc(v)}” için adres ara <small>OpenStreetMap Nominatim</small></button>`;
   const runNom = async () => { const v = q.value.trim(); if (v.length < 3) return; msg.textContent = 'Aranıyor…';
     try { const loc = localGeocode(v), r = await nominatim(v); if (q.value.trim() !== v) return; const seen = new Set(loc.map(x => x.name + '|' + x.district));
-      show([...loc, ...r.filter(x => !seen.has(x.name + '|' + x.district))].slice(0, 10)); msg.innerHTML = r.length ? 'Adres sonuçları: © OpenStreetMap katkıcıları (Nominatim)' : 'OpenStreetMap’te İstanbul içinde adres bulunamadı.'; }
+      show([...loc, ...r.filter(x => !seen.has(x.name + '|' + x.district))].slice(0, 10)); msg.innerHTML = r.length ? 'Adres sonuçları: © OpenStreetMap katkıcıları (Nominatim)' : 'OpenStreetMap’te ' + (IS_IST ? 'İstanbul' : CITY_CFG.name) + ' içinde adres bulunamadı.'; }
     catch(_) { msg.textContent = 'Adres servisine ulaşılamadı.'; } };
   if (STATIC) q.onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); runNom(); } };
   q.oninput = () => { clearTimeout(t); const v = q.value.trim(); if (v.length < 2) return show([]);
     if (STATIC) { // yazarken yalnızca yerel liste; adres araması kullanıcı isteyince (Nominatim otomatik tamamlamaya izin vermez)
       show(localGeocode(v)); if (v.length >= 3) { res.insertAdjacentHTML('beforeend', nomBtn(v)); $('#hnom').onclick = runNom; } msg.textContent = ''; return; }
-    t = setTimeout(async () => { try { msg.textContent = 'Aranıyor…'; const r = await (await fetch('/api/geocode?q=' + encodeURIComponent(v))).json(); if (q.value.trim() !== v) return; show(r.results || []); msg.textContent = r.note || ''; } catch(_) { msg.textContent = 'Arama yapılamadı.'; } }, 380); };
+    t = setTimeout(async () => { try { msg.textContent = 'Aranıyor…'; const r = await (await fetch(IS_IST ? '/api/geocode?q=' + encodeURIComponent(v) : CITY.api('/api/geocode?q=' + encodeURIComponent(v)))).json(); if (q.value.trim() !== v) return; show(r.results || []); msg.textContent = r.note || ''; } catch(_) { msg.textContent = 'Arama yapılamadı.'; } }, 380); };
   $('#hgeo').onclick = () => {
     if (!navigator.geolocation) { msg.textContent = 'Tarayıcınız konum paylaşımını desteklemiyor.'; return; }
     msg.textContent = 'Konum alınıyor… (tarayıcı izin isteyebilir)';
@@ -1084,7 +1106,7 @@ function openHomeDialog(first){
       const lat = +pos.coords.latitude.toFixed(5), lon = +pos.coords.longitude.toFixed(5);
       const d = await locateDistrict(lat, lon);
       setHome({name: d ? `Konumum (${d})` : 'Konumum', short: d || 'Konumum', lat, lon, district:d, how:'gps'});
-      if (!d) setTimeout(() => alert('Konumunuz İstanbul il sınırları dışında görünüyor. Uzaklıklar yine de bu noktaya göre hesaplanacak.'), 300);
+      if (!d) setTimeout(() => alert('Konumunuz ' + (IS_IST ? 'İstanbul' : CITY_CFG.name) + ' il sınırları dışında görünüyor. Uzaklıklar yine de bu noktaya göre hesaplanacak.'), 300);
     }, err => { msg.textContent = err.code === 1 ? 'Konum izni verilmedi. Adres yazarak veya haritada seçerek devam edebilirsiniz.' : 'Konum alınamadı.'; }, {enableHighAccuracy:false, timeout:12000, maximumAge:600000});
   };
   $('#hmap').onclick = () => { closeHomeDialog(); S.pickHome = true; $('#pickbar').hidden = false; map.getCanvas().style.cursor = 'crosshair'; };
@@ -1117,7 +1139,7 @@ function syncSugOpen(){ document.body.classList.toggle('suggest-open', !sug.hidd
 function suggest(){
   const v = fold(q.value.trim()); sugItems = []; sugIdx = -1;
   if (!v) { hideSug(); return; }
-  ['Anadolu','Avrupa'].forEach(s => fold(s+' yakasi').includes(v) && sugItems.push({t:s+' Yakası', k:'YAKA', a:()=>go({level:'side', side:s})}));
+  (IS_IST ? ['Anadolu','Avrupa'] : []).forEach(s => fold(s+' yakasi').includes(v) && sugItems.push({t:s+' Yakası', k:'YAKA', a:()=>go({level:'side', side:s})}));
   districtFC.features.filter(f => fold(f.properties.name).includes(v)).slice(0,5).forEach(f => sugItems.push({t:f.properties.name, k:'İLÇE · '+(counts.c[f.properties.name]||0), a:()=>go({level:'district', district:f.properties.name, side:f.properties.side})}));
   S.events.filter(e => fold(e.title).includes(v) && passChips(e)).slice(0,6).forEach(e => sugItems.push({t:e.title, k:dshort(e.start_date), a:()=>openDetail(e.id)}));
   S.places.filter(p => (p.cat!=='cami' || S.placeOn.has('cami')) && fold(p.name).includes(v)).sort((a,b)=>a.minzoom-b.minzoom).slice(0,4).forEach(p => sugItems.push({t:p.name, k:'YER · '+PLACE[p.cat].short, a:()=>{ q.value=''; S.q=''; openPlace(p.id, true); }}));

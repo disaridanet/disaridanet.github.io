@@ -33,6 +33,7 @@
 <link rel="stylesheet" href="static/paylas.css?v=1d56cf14bf">
 <link rel="stylesheet" href="static/ucretsiz.css?v=decf0584be">
 <link rel="stylesheet" href="static/yorumlar.css?v=0fbcbf45f9">
+<link rel="stylesheet" href="static/sehir.css?v=857d436d55">
 </head>
 <body>
 <div id="map" aria-label="Dışarıda — İstanbul etkinlik ve yer haritası"></div>
@@ -44,6 +45,7 @@
   <kbd>/</kbd>
   <div id="suggest" class="suggest" hidden></div>
 </div>
+<div class="sehir-secici" id="sehir-secici" role="group" aria-label="Şehir seçimi"></div>
 <button type="button" id="btn-fs" title="Tam ekran" aria-label="Tam ekran" aria-pressed="false"></button>
 
 <nav class="crumbs" id="crumbs" aria-label="Konum"></nav>
@@ -80,11 +82,12 @@
 
 <script src="static/vendor/maplibre-gl.js"></script>
 <script src="static/icons.js?v=a27f48d456"></script>
-<script src="static/app.js?v=7c86717a4f"></script>
-<script src="static/planlayici.js?v=1b14da76a6"></script>
-<script src="static/paylas.js?v=c868cb5adb"></script>
-<script src="static/ucretsiz.js?v=6f2efdd61f"></script>
-<script src="static/yorumlar.js?v=192fc87930"></script>
+<script src="static/sehir.js?v=fd20cedc99"></script>
+<script src="static/app.js?v=efcc338f69"></script>
+<script src="static/planlayici.js?v=f602404fae"></script>
+<script src="static/paylas.js?v=9f7eb4350b"></script>
+<script src="static/ucretsiz.js?v=b99a5c4efa"></script>
+<script src="static/yorumlar.js?v=d5f794a734"></script>
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function () {

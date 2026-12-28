@@ -17,7 +17,9 @@ function fnv1a(str){
   return h;
 }
 function eventKey(e){
-  const seed = [fold(e.title || ''), e.start_date || '', e.start_time || '', fold(e.venue || '')].join('\t');
+  let seed = [fold(e.title || ''), e.start_date || '', e.start_time || '', fold(e.venue || '')].join('\t');
+  const c = e.city || (window.DisaridaSehir ? window.DisaridaSehir.id : 'istanbul');
+  if (c !== 'istanbul') seed = c + '\t' + seed;
   const n = (BigInt(fnv1a(seed)) << 32n) | BigInt(fnv1a(seed + '\u0001'));
   return n.toString(36).padStart(13, '0').slice(0, 10);
 }
@@ -104,7 +106,7 @@ function group(items){
   const out = [];
   if (sides.Anadolu.length) out.push({key:'Anadolu', title:'Anadolu Yakası', items:sides.Anadolu, districts:districts(sides.Anadolu)});
   if (sides.Avrupa.length) out.push({key:'Avrupa', title:'Avrupa Yakası', items:sides.Avrupa, districts:districts(sides.Avrupa)});
-  if (sides[''].length) out.push({key:'', title:'Yaka bilgisi yok', items:sides[''], districts:districts(sides[''])});
+  if (sides[''].length) out.push({key:'', title:(window.DisaridaSehir && !window.DisaridaSehir.cfg.hasSides) ? window.DisaridaSehir.cfg.name : 'Yaka bilgisi yok', items:sides[''], districts:districts(sides[''])});
   return out;
 }
 
@@ -138,7 +140,8 @@ function ctx(){
 }
 
 function shareUrl(){
-  try { return new URL(SHARE_PATH, location.origin).href; } catch(_) { return 'https://disarida.net/ucretsiz/'; }
+  const suffix = window.DisaridaSehir && window.DisaridaSehir.id !== 'istanbul' ? '?sehir=' + window.DisaridaSehir.id : '';
+  try { return new URL(SHARE_PATH + suffix, location.origin).href; } catch(_) { return 'https://disarida.net/ucretsiz/' + suffix; }
 }
 function hasListeParam(){
   try { return new URLSearchParams(location.search).get('liste') === LISTE; } catch(_) { return false; }
@@ -197,7 +200,7 @@ function renderList(){
 
   const shareBtn = `<button type="button" class="ucr-share" id="ucr-share" title="Liste bağlantısını paylaş">${ICO.share}<span class="ucr-share-l">Paylaş</span></button>`;
   const closeBtn = STANDALONE
-    ? `<a class="ucr-back" href="/" title="Haritaya dön">Haritaya dön</a>`
+    ? `<a class="ucr-back" href="${window.DisaridaSehir && window.DisaridaSehir.id !== 'istanbul' ? '/?sehir='+window.DisaridaSehir.id : '/'}" title="Haritaya dön">Haritaya dön</a>`
     : `<button type="button" class="ucr-x" id="ucr-x" aria-label="Listeyi kapat" title="Kapat">${ICO.x}</button>`;
 
   root.innerHTML = `<div class="ucr-sheet" role="dialog" aria-modal="${STANDALONE ? 'false' : 'true'}" aria-labelledby="ucr-title">
@@ -226,7 +229,7 @@ function renderList(){
 
 function ogDesc(dates, n){
   const sayi = n ? `${n} ücretsiz aile etkinliği` : 'ücretsiz aile etkinlikleri';
-  return `İstanbul'da ${dates} hafta sonu ${sayi}. Tarih, mekan ve harita — Dışarıda.`;
+  return `${window.DisaridaSehir ? window.DisaridaSehir.cfg.locative : "İstanbul'da"} ${dates} hafta sonu ${sayi}. Tarih, mekan ve harita — Dışarıda.`;
 }
 
 function onCard(id){
@@ -234,7 +237,7 @@ function onCard(id){
   if (STANDALONE) {
     const ev = (standaloneEvents || []).find(x => x.id === id);
     const key = ev ? eventKey(ev) : String(id);
-    location.href = '/?e=' + encodeURIComponent(key);
+    location.href = '/?' + (window.DisaridaSehir ? window.DisaridaSehir.eventUrl(key) : 'e=' + encodeURIComponent(key));
     return;
   }
   close();
@@ -357,7 +360,9 @@ function attach(){
 
 async function bootStandalone(){
   const STATIC = document.querySelector('meta[name="disarida-static"]')?.content === '1';
-  const url = STATIC ? '/data/events.json' : '/api/events';
+  const other = window.DisaridaSehir && window.DisaridaSehir.id !== 'istanbul';
+  const url = other ? (STATIC ? '/data/' + window.DisaridaSehir.id + '/events.json' : '/api/events?city=' + window.DisaridaSehir.id)
+                    : (STATIC ? '/data/events.json' : '/api/events');
   try {
     const r = await fetch(url, {cache:'no-cache'});
     if (!r.ok) throw new Error(String(r.status));

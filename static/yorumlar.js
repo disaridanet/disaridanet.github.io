@@ -36,7 +36,9 @@ function fnv1a(str){
 }
 function yorumKey(e){
   if (e && e.yorum_key) return e.yorum_key;
-  const seed = [fold(e.title || ''), '', '', fold(e.venue || '')].join('\t');
+  let seed = [fold(e.title || ''), '', '', fold(e.venue || '')].join('\t');
+  const c = e.city || (window.DisaridaSehir ? window.DisaridaSehir.id : 'istanbul');
+  if (c !== 'istanbul') seed = c + '\t' + seed;
   const n = (BigInt(fnv1a(seed)) << 32n) | BigInt(fnv1a(seed + '\u0001'));
   return n.toString(36).padStart(13, '0').slice(0, 10);
 }

@@ -1,0 +1,46 @@
+
+.sehir-secici{position:absolute;left:412px;top:18px;z-index:9;display:inline-flex;align-items:center;gap:3px;height:46px;padding:4px;box-sizing:border-box;
+  background:var(--paper2,#faf4e8);border:1px solid var(--line,#cdbda3);border-radius:999px;box-shadow:0 2px 10px rgba(80,50,20,.07)}
+.sehir-secici button{border:0;background:transparent;color:var(--ink2,#5f554b);font:600 13px var(--sans,Inter,system-ui,sans-serif);
+  height:100%;padding:0 15px;border-radius:999px;cursor:pointer}
+.sehir-secici button[aria-pressed="true"]{background:var(--rust,#b0502a);color:#fff}
+.sehir-secici button:focus-visible,.sehir-secenek:focus-visible{outline:3px solid #4f6f8f;outline-offset:2px}
+#sehir-dlg{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;padding:18px;
+  background:rgba(44,36,29,.52);backdrop-filter:blur(5px)}
+.sehir-kart{width:min(520px,100%);box-sizing:border-box;padding:34px 30px 24px;text-align:center;background:#faf4e8;color:#2c241d;
+  border:1px solid #d8c9b2;border-radius:22px;box-shadow:0 24px 70px rgba(30,20,10,.28);font-family:Inter,system-ui,sans-serif}
+.sehir-marka{font-size:11px;font-weight:700;letter-spacing:.32em;color:#b0502a}
+.sehir-kart h2{font:italic 500 44px/1.05 "Cormorant Garamond",Georgia,serif;margin:12px 0 10px}
+.sehir-kart p{font-size:14px;line-height:1.55;color:#5f554b;margin:0 auto 24px;max-width:360px}
+.sehir-secenekler{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:20px}
+.sehir-secenek{display:flex;flex-direction:column;align-items:center;gap:6px;padding:20px 12px 18px;border:1px solid #ddcfba;
+  border-radius:16px;background:#f3ead9;color:#2c241d;cursor:pointer;font-family:inherit;transition:transform .15s,border-color .15s,background .15s}
+.sehir-secenek:hover{transform:translateY(-2px);border-color:#b0502a;background:#fffaf0}
+.sehir-secenek svg{width:120px;height:64px;fill:none;stroke:#b0502a;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;margin-bottom:6px}
+.sehir-bursa svg{stroke:#4f7f3a}
+.sehir-secenek strong{font:italic 600 32px/1.1 "Cormorant Garamond",Georgia,serif}
+.sehir-secenek span{font-size:12px;color:#6b5f53;line-height:1.4}
+.sehir-kart small{display:block;font-size:11.5px;line-height:1.5;color:#75685b}
+.sehir-ilce{display:flex;align-items:center;gap:10px;margin:0 0 16px;font:500 13px var(--sans,Inter,system-ui,sans-serif);color:var(--ink2,#5f554b)}
+.sehir-ilce select{flex:1;min-width:0;height:38px;border:1px solid var(--line,#cdbda3);border-radius:10px;padding:0 10px;
+  background:var(--paper,#f3ead9);color:var(--ink,#2c241d);font:inherit}
+body.map-fs .sehir-secici{display:none!important}
+body.ucr-page .sehir-secici{position:fixed;top:auto;bottom:16px;left:50%;transform:translateX(-50%);z-index:100}
+@media(max-width:900px){
+ .sehir-secici{left:12px;top:59px;height:34px;padding:3px}
+ .sehir-secici button{padding:0 12px;font-size:12px}
+ .sehir-kart{padding:26px 16px 20px}
+ .sehir-kart h2{font-size:36px}
+ .sehir-secenekler{gap:10px}
+ .sehir-secenek{padding:16px 6px}
+ .sehir-secenek svg{width:90px;height:50px}
+ .sehir-secenek strong{font-size:27px}
+}
+@media(prefers-reduced-motion:reduce){.sehir-secenek{transition:none}.sehir-secenek:hover{transform:none}}
+
+@media(min-width:901px){
+ #panel .sehir-secici{position:static;align-self:center;flex:none;margin:12px auto 0;height:38px}
+}
+@media(max-width:900px){
+ .crumbs{left:160px}
+}
